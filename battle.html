@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pokémon Battle (Showdown Lite)</title>
+  <link rel="stylesheet" href="battle.css">
+</head>
+
+<body>
+
+<h1>Pokémon 1v1 Battle</h1>
+
+<div class="teams">
+
+  <div class="player-box">
+    <h2>Player 1</h2>
+
+    <div class="autocomplete">
+      <input type="text" id="p1-name" placeholder="Pokémon naam">
+      <div class="suggestions" id="p1-suggestions"></div>
+    </div>
+
+    <img id="p1-img">
+
+    <div id="p1-moves"></div>
+
+    <div class="hp-bar"><div id="p1-hp"></div></div>
+    <p id="p1-hp-text"></p>
+  </div>
+
+  <div class="player-box">
+    <h2>Player 2</h2>
+
+    <div class="autocomplete">
+      <input type="text" id="p2-name" placeholder="Pokémon naam">
+      <div class="suggestions" id="p2-suggestions"></div>
+    </div>
+
+    <img id="p2-img">
+
+    <div id="p2-moves"></div>
+
+    <div class="hp-bar"><div id="p2-hp"></div></div>
+    <p id="p2-hp-text"></p>
+  </div>
+
+</div>
+
+<div id="battle-log"></div>
+
+<script src="battle.js"></script>
+
+</body>
+</html>

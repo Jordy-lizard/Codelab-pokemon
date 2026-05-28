@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="nl">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pokémon Vergelijker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <h1>Pokémon Vergelijker</h1>
+
+  <div class="search-container">
+    <div class="search-box">
+      <input type="text" id="pokemon-search-1" placeholder="Eerste Pokémon" />
+      <button id="pokemon-button-1">Zoek Pokémon 1</button>
+      <label><input type="checkbox" id="shiny-toggle-1" /> Shiny</label>
+      <label><input type="checkbox" id="back-toggle-1" /> Achterkant</label>
+      <select id="variant-select-1" style="display:none;"></select>
+    </div>
+
+    <div class="search-box">
+      <input type="text" id="pokemon-search-2" placeholder="Tweede Pokémon" />
+      <button id="pokemon-button-2">Zoek Pokémon 2</button>
+      <label><input type="checkbox" id="shiny-toggle-2" /> Shiny</label>
+      <label><input type="checkbox" id="back-toggle-2" /> Achterkant</label>
+      <select id="variant-select-2" style="display:none;"></select>
+    </div>
+  </div>
+
+  <div id="comparison" class="comparison-container">
+    <div id="pokemon1" class="pokemon-card">
+      <h2 id="pokemon-name-1" class="pokemon-name"></h2>
+      <img id="pokemon-img-1" class="pokemon-img" src="" alt="" />
+      <div id="pokemon-details-1"></div>
+    </div>
+
+    <div id="pokemon2" class="pokemon-card">
+      <h2 id="pokemon-name-2" class="pokemon-name"></h2>
+      <img id="pokemon-img-2" class="pokemon-img" src="" alt="" />
+      <div id="pokemon-details-2"></div>
+    </div>
+  </div>
+
+  <button onclick="window.location.href='battle.html'"
+    style="margin-top:20px; padding:10px 15px; font-weight:bold; cursor:pointer; background:#3b4cca; color:white; border:none; border-radius:8px;">
+    Ga naar Team Battle
+  </button>
+
+
+  <script src="script.js"></script>
+</body>
+
+</html>
