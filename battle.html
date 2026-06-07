@@ -1,55 +1,112 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pokémon Battle (Showdown Lite)</title>
+  <title>Pokémon Battle Arena</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="battle.css">
 </head>
-
 <body>
 
-<h1>Pokémon 1v1 Battle</h1>
+<header>
+  <h1>⚡ Pokémon Battle Arena ⚡</h1>
+  <p>Choose your fighters, pick your moves, and battle!</p>
+</header>
 
-<div class="teams">
+<main>
+  <div id="status-banner" class="status-banner waiting">Choose both Pokémon to start!</div>
 
-  <div class="player-box">
-    <h2>Player 1</h2>
-
-    <div class="autocomplete">
-      <input type="text" id="p1-name" placeholder="Pokémon naam">
-      <div class="suggestions" id="p1-suggestions"></div>
+  <div class="arena">
+    <!-- PLAYER 1 -->
+    <div class="player-card p1" id="card1">
+      <div class="player-label">▶ Player 1</div>
+      <div class="autocomplete">
+        <input type="text" id="p1-name" placeholder="Search Pokémon…" autocomplete="off">
+        <div class="suggestions" id="p1-suggestions"></div>
+      </div>
+      <div class="pokemon-display">
+        <div class="pokemon-placeholder" id="p1-placeholder">🔴</div>
+        <img class="pokemon-sprite" id="p1-img" src="" alt="" style="display:none">
+        <div class="pokemon-name" id="p1-pname" style="display:none"></div>
+        <div class="type-badges" id="p1-types"></div>
+      </div>
+      <div class="stats-row" id="p1-stats" style="display:none">
+        <div class="stat-chip"><div class="val" id="p1-atk">—</div><div class="lbl">ATK</div></div>
+        <div class="stat-chip"><div class="val" id="p1-def">—</div><div class="lbl">DEF</div></div>
+        <div class="stat-chip"><div class="val" id="p1-spd">—</div><div class="lbl">SPD</div></div>
+      </div>
+      <div class="hp-section" id="p1-hp-section" style="display:none">
+        <div class="hp-label"><span>HP</span><span id="p1-hp-text"></span></div>
+        <div class="hp-track"><div class="hp-fill" id="p1-hp"></div></div>
+      </div>
+      <div class="moves-grid" id="p1-moves"></div>
     </div>
 
-    <img id="p1-img">
-
-    <div id="p1-moves"></div>
-
-    <div class="hp-bar"><div id="p1-hp"></div></div>
-    <p id="p1-hp-text"></p>
-  </div>
-
-  <div class="player-box">
-    <h2>Player 2</h2>
-
-    <div class="autocomplete">
-      <input type="text" id="p2-name" placeholder="Pokémon naam">
-      <div class="suggestions" id="p2-suggestions"></div>
+    <!-- VS -->
+    <div class="vs-col">
+      <div class="vs-badge">VS</div>
+      <button id="start-btn">START<br>BATTLE!</button>
+      <button id="reset-btn">RESET</button>
     </div>
 
-    <img id="p2-img">
-
-    <div id="p2-moves"></div>
-
-    <div class="hp-bar"><div id="p2-hp"></div></div>
-    <p id="p2-hp-text"></p>
+    <!-- PLAYER 2 -->
+    <div class="player-card p2" id="card2">
+      <div class="player-label">◀ Player 2 (AI)</div>
+      <div class="autocomplete">
+        <input type="text" id="p2-name" placeholder="Search Pokémon…" autocomplete="off">
+        <div class="suggestions" id="p2-suggestions"></div>
+      </div>
+      <div class="pokemon-display">
+        <div class="pokemon-placeholder" id="p2-placeholder">🔵</div>
+        <img class="pokemon-sprite" id="p2-img" src="" alt="" style="display:none">
+        <div class="pokemon-name" id="p2-pname" style="display:none"></div>
+        <div class="type-badges" id="p2-types"></div>
+      </div>
+      <div class="stats-row" id="p2-stats" style="display:none">
+        <div class="stat-chip"><div class="val" id="p2-atk">—</div><div class="lbl">ATK</div></div>
+        <div class="stat-chip"><div class="val" id="p2-def">—</div><div class="lbl">DEF</div></div>
+        <div class="stat-chip"><div class="val" id="p2-spd">—</div><div class="lbl">SPD</div></div>
+      </div>
+      <div class="hp-section" id="p2-hp-section" style="display:none">
+        <div class="hp-label"><span>HP</span><span id="p2-hp-text"></span></div>
+        <div class="hp-track"><div class="hp-fill" id="p2-hp"></div></div>
+      </div>
+      <div class="moves-grid" id="p2-moves"></div>
+    </div>
   </div>
 
+  <!-- BATTLE LOG -->
+  <div>
+    <div class="log-header">
+      <span class="log-title">📜 Battle Log</span>
+      <button id="clear-log">Clear</button>
+    </div>
+    <div id="battle-log"></div>
+  </div>
+</main>
+
+<!-- MOVE PICKER MODAL -->
+<div class="modal-overlay" id="move-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <img class="modal-sprite" id="modal-sprite" src="" alt="">
+      <div>
+        <div class="modal-title" id="modal-title">Choose Moves</div>
+        <div class="modal-subtitle">Pick <b>4 moves</b> for this Pokémon</div>
+      </div>
+    </div>
+    <input class="modal-search" id="modal-search" placeholder="🔍 Filter moves…" autocomplete="off">
+    <div class="selected-preview" id="selected-preview"></div>
+    <div class="move-list" id="move-list"></div>
+    <div class="modal-footer">
+      <button class="btn-random" id="btn-random">⚄ Random</button>
+      <button class="btn-confirm" id="btn-confirm" disabled>Confirm Moves ✓</button>
+    </div>
+  </div>
 </div>
 
-<div id="battle-log"></div>
-
 <script src="battle.js"></script>
-
 </body>
 </html>
