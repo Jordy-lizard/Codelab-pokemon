@@ -1,78 +1,90 @@
+/* ═══════════════════════════════════════════════════
+   POKÉMON VERGELIJKER — Restyled for Battle Arena theme
+═══════════════════════════════════════════════════ */
+
 let pokemonData1 = null;
 let pokemonData2 = null;
 
-// Eventlisteners voor zoeken
+const TYPE_COLORS = {
+  fire:'#f08030', water:'#6890f0', grass:'#78c850', electric:'#f8d030',
+  ground:'#e0c068', rock:'#b8a038', normal:'#a8a878', poison:'#a040a0',
+  psychic:'#f85888', ice:'#98d8d8', dragon:'#7038f8', dark:'#705848',
+  fairy:'#ee99ac', fighting:'#c03028', flying:'#a890f0', ghost:'#705898',
+  bug:'#a8b820', steel:'#b8b8d0'
+};
+
+// Stat bar colours based on value
+function statColor(val) {
+  if (val >= 100) return '#4caf50';
+  if (val >= 70)  return '#8bc34a';
+  if (val >= 50)  return '#ffc107';
+  if (val >= 30)  return '#ff9800';
+  return '#f44336';
+}
+
+// ── Event listeners ──
 document.getElementById('pokemon-button-1').addEventListener('click', () => {
   const name = document.getElementById('pokemon-search-1').value.toLowerCase().trim();
-  if (!name) return;
-  fetchPokemonSpecies(name, 1);
+  if (name) fetchPokemonSpecies(name, 1);
 });
 document.getElementById('pokemon-button-2').addEventListener('click', () => {
   const name = document.getElementById('pokemon-search-2').value.toLowerCase().trim();
-  if (!name) return;
-  fetchPokemonSpecies(name, 2);
+  if (name) fetchPokemonSpecies(name, 2);
 });
 
-// Eventlisteners voor shiny & back toggles
+// Enter key support
 ['1','2'].forEach(i => {
+  document.getElementById('pokemon-search-' + i).addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('pokemon-button-' + i).click();
+  });
+
   document.getElementById('shiny-toggle-' + i).addEventListener('change', () => {
-    if ((i === '1' ? pokemonData1 : pokemonData2)) updatePokemonSprite(parseInt(i));
+    if (i === '1' ? pokemonData1 : pokemonData2) updatePokemonSprite(parseInt(i));
   });
   document.getElementById('back-toggle-' + i).addEventListener('change', () => {
-    if ((i === '1' ? pokemonData1 : pokemonData2)) updatePokemonSprite(parseInt(i));
+    if (i === '1' ? pokemonData1 : pokemonData2) updatePokemonSprite(parseInt(i));
   });
-  // Variant dropdown
   document.getElementById('variant-select-' + i).addEventListener('change', function () {
     fetchPokemonData(this.value, parseInt(i));
   });
 });
 
-// Functie om species data op te halen (voor variants)
+// ── Fetch species (for variant support) ──
 function fetchPokemonSpecies(name, index) {
   fetch(`https://pokeapi.co/api/v2/pokemon-species/${name}`)
     .then(res => {
-      if (!res.ok) {
-        displayNotFound(index);
-        throw new Error('Species niet gevonden');
-      }
+      if (!res.ok) throw new Error('not found');
       return res.json();
     })
     .then(speciesData => {
       const variants = speciesData.varieties;
-      const variantSelect = document.getElementById('variant-select-' + index);
-      variantSelect.innerHTML = '';
+      const sel = document.getElementById('variant-select-' + index);
+      sel.innerHTML = '';
+
       if (variants.length > 1) {
-        variantSelect.style.display = 'inline-block';
-        variants.forEach(variant => {
-          const option = document.createElement('option');
-          option.value = variant.pokemon.name;
-          option.textContent = variant.pokemon.name.replace(/-/g, ' ');
-          if (variant.is_default) option.selected = true;
-          variantSelect.appendChild(option);
+        sel.style.display = 'block';
+        variants.forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v.pokemon.name;
+          opt.textContent = v.pokemon.name.replace(/-/g, ' ');
+          if (v.is_default) opt.selected = true;
+          sel.appendChild(opt);
         });
       } else {
-        variantSelect.style.display = 'none';
+        sel.style.display = 'none';
       }
 
-      // Laad standaard variant
       const defaultVar = variants.find(v => v.is_default);
-      if (defaultVar) {
-        fetchPokemonData(defaultVar.pokemon.name, index);
-      } else {
-        fetchPokemonData(name, index);
-      }
+      fetchPokemonData(defaultVar ? defaultVar.pokemon.name : name, index);
     })
-    .catch(() => displayNotFound(index));
+    .catch(() => fetchPokemonData(name, index)); // fallback: try direct pokemon endpoint
 }
 
-// Functie om Pokémon data te laden en tonen
+// ── Fetch pokemon data ──
 function fetchPokemonData(name, index) {
   fetch(`https://pokeapi.co/api/v2/pokemon/${name}`)
     .then(res => {
-      if (!res.ok) {
-        displayNotFound(index);
-        throw new Error('Pokémon niet gevonden');
-      }
+      if (!res.ok) throw new Error('not found');
       return res.json();
     })
     .then(data => {
@@ -87,66 +99,109 @@ function fetchPokemonData(name, index) {
 }
 
 function displayNotFound(index) {
-  document.getElementById('pokemon-name-' + index).textContent = 'Pokémon niet gevonden';
-  document.getElementById('pokemon-img-' + index).src = '';
+  document.getElementById('pokemon-name-' + index).textContent = 'Niet gevonden';
+  const img = document.getElementById('pokemon-img-' + index);
+  img.style.display = 'none';
+  document.getElementById('placeholder-' + index).style.display = 'block';
   document.getElementById('pokemon-details-' + index).innerHTML = '';
   if (index === 1) pokemonData1 = null;
   else pokemonData2 = null;
 }
 
+// ── Update sprite ──
 function updatePokemonSprite(index) {
   const data = index === 1 ? pokemonData1 : pokemonData2;
   if (!data) return;
 
   const shiny = document.getElementById('shiny-toggle-' + index).checked;
-  const back = document.getElementById('back-toggle-' + index).checked;
+  const back  = document.getElementById('back-toggle-' + index).checked;
+  const anim  = data.sprites.versions?.['generation-v']?.['black-white']?.animated;
 
-  // Kies de sprite op basis van shiny & back/front
-  // Gebruik animated sprites indien beschikbaar, anders default sprites
-  const animated = data.sprites.versions?.['generation-v']?.['black-white']?.animated;
-
-  let spriteUrl = null;
-
-  if (animated) {
-    if (shiny && back) spriteUrl = animated.back_shiny || data.sprites.back_shiny;
-    else if (shiny && !back) spriteUrl = animated.front_shiny || data.sprites.front_shiny;
-    else if (!shiny && back) spriteUrl = animated.back_default || data.sprites.back_default;
-    else spriteUrl = animated.front_default || data.sprites.front_default;
+  let url = null;
+  if (anim) {
+    if (shiny && back)   url = anim.back_shiny    || data.sprites.back_shiny;
+    else if (shiny)      url = anim.front_shiny   || data.sprites.front_shiny;
+    else if (back)       url = anim.back_default  || data.sprites.back_default;
+    else                 url = anim.front_default || data.sprites.front_default;
   } else {
-    // fallback gewone sprites
-    if (shiny && back) spriteUrl = data.sprites.back_shiny;
-    else if (shiny && !back) spriteUrl = data.sprites.front_shiny;
-    else if (!shiny && back) spriteUrl = data.sprites.back_default;
-    else spriteUrl = data.sprites.front_default;
+    if (shiny && back)   url = data.sprites.back_shiny;
+    else if (shiny)      url = data.sprites.front_shiny;
+    else if (back)       url = data.sprites.back_default;
+    else                 url = data.sprites.front_default;
   }
 
-  document.getElementById('pokemon-img-' + index).src = spriteUrl || '';
+  const img = document.getElementById('pokemon-img-' + index);
+  const ph  = document.getElementById('placeholder-' + index);
+
+  if (url) {
+    img.src = url;
+    img.style.display = 'block';
+    ph.style.display  = 'none';
+  } else {
+    img.style.display = 'none';
+    ph.style.display  = 'block';
+  }
 }
 
+// ── Render pokemon info ──
 function updatePokemonInfo(index, data) {
-  const types = data.types.map(t => t.type.name).join(', ');
-  const abilities = data.abilities.map(a => a.ability.name).join(', ');
-  const forms = data.forms.map(f => f.name).join(', ');
-  const stats = data.stats.map(s => `${s.stat.name}: ${s.base_stat}`).join('<br>');
+  const name  = data.name;
+  const types = data.types.map(t => t.type.name);
+  const abilities = data.abilities;
 
-  // Moves lijst maken
-  let moveList = '<ul>';
-  data.moves.forEach(move => {
-    const moveName = move.move.name;
-    const details = move.version_group_details[0];
-    const method = details.move_learn_method.name;
-    const level = details.level_learned_at;
-    moveList += `<li>${moveName} — <em>${method}</em>${level > 0 ? ' (lvl ' + level + ')' : ''}</li>`;
+  // Name
+  document.getElementById('pokemon-name-' + index).textContent = name;
+
+  // Build HTML
+  let html = '';
+
+  // Types
+  html += `<div class="type-badges">`;
+  types.forEach(t => {
+    html += `<span class="type-badge type-${t}">${t}</span>`;
   });
-  moveList += '</ul>';
+  html += `</div>`;
 
-  document.getElementById('pokemon-name-' + index).textContent = data.name;
-  document.getElementById('pokemon-details-' + index).innerHTML = `
-    <p><strong>Types:</strong> ${types}</p>
-    <p><strong>Abilities:</strong> ${abilities}</p>
-    <p><strong>Forms:</strong> ${forms}</p>
-    <p><strong>Stats:</strong><br>${stats}</p>
-    <p><strong>Alle mogelijke moves:</strong></p>
-    <div class="moves">${moveList}</div>
-  `;
+  // Abilities
+  html += `<div class="section-label">Abilities</div>`;
+  html += `<div class="ability-chips">`;
+  abilities.forEach(a => {
+    const hidden = a.is_hidden;
+    html += `<span class="ability-chip${hidden ? ' hidden' : ''}">${a.ability.name.replace(/-/g,' ')}${hidden ? ' (hidden)' : ''}</span>`;
+  });
+  html += `</div>`;
+
+  // Stats
+  html += `<div class="section-label">Base Stats</div>`;
+  const statNames = {
+    'hp': 'HP', 'attack': 'Attack', 'defense': 'Defense',
+    'special-attack': 'Sp. Atk', 'special-defense': 'Sp. Def', 'speed': 'Speed'
+  };
+  data.stats.forEach(s => {
+    const label = statNames[s.stat.name] || s.stat.name;
+    const val   = s.base_stat;
+    const pct   = Math.min(100, (val / 255) * 100);
+    const color = statColor(val);
+    html += `<div class="stat-row">
+      <span class="stat-name">${label}</span>
+      <span class="stat-val">${val}</span>
+      <div class="stat-track"><div class="stat-fill" style="width:${pct}%;background:${color}"></div></div>
+    </div>`;
+  });
+
+  // Moves
+  html += `<div class="moves-section">`;
+  html += `<div class="section-label">Alle Moves</div>`;
+  html += `<div class="moves"><ul>`;
+  data.moves.forEach(m => {
+    const moveName = m.move.name.replace(/-/g, ' ');
+    const details  = m.version_group_details[0];
+    const method   = details.move_learn_method.name.replace(/-/g, ' ');
+    const level    = details.level_learned_at;
+    const methodLabel = level > 0 ? `lvl ${level}` : method;
+    html += `<li><span>${moveName}</span><span class="move-method">${methodLabel}</span></li>`;
+  });
+  html += `</ul></div></div>`;
+
+  document.getElementById('pokemon-details-' + index).innerHTML = html;
 }
