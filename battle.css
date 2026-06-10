@@ -553,3 +553,35 @@
       .vs-col { padding: 0; flex-direction: row; }
       .move-list { grid-template-columns: 1fr; }
     }
+
+/* ════════════════════════════════
+   STATUS EFFECTS
+════════════════════════════════ */
+.status-badge {
+  display: inline-block;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  margin-top: 6px;
+  letter-spacing: 0.5px;
+  animation: status-pulse 2s ease-in-out infinite;
+}
+
+@keyframes status-pulse {
+  0%,100% { opacity: 1; }
+  50%      { opacity: 0.6; }
+}
+
+#battle-log .log-status      { color: #ffb74d; }
+#battle-log .log-status-cure { color: #81c784; }
+
+/* ── Status move option in picker ── */
+.move-option.status-move-option {
+  border-color: rgba(136, 146, 176, 0.3);
+}
+
+.move-option.status-move-option:hover {
+  border-color: rgba(255, 215, 0, 0.4);
+  background: rgba(255, 215, 0, 0.06);
+}

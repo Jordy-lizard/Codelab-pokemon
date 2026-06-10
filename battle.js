@@ -1,5 +1,6 @@
 /* ═══════════════════════════════════════════════════════════
-   POKÉMON BATTLE ARENA — with Move Picker
+   POKÉMON BATTLE ARENA — with Status Effects
+   Status: Burn 🔥 | Poison ☠️ | Sleep 😴 | Paralysis ⚡ | Freeze ❄️
 ═══════════════════════════════════════════════════════════ */
 
 const TYPE_COLORS = {
@@ -31,6 +32,61 @@ const typeChart = {
   fairy:    { fire:0.5, fighting:2, poison:0.5, dragon:2, dark:2, steel:0.5 }
 };
 
+/* ════════════════════════════════
+   STATUS EFFECT DEFINITIONS
+   Each move type that can inflict a status,
+   and the chance (0-1) of inflicting it.
+════════════════════════════════ */
+const STATUS = {
+  burn:       { emoji: '🔥', label: 'Burned',     color: '#f08030' },
+  poison:     { emoji: '☠️',  label: 'Poisoned',   color: '#a040a0' },
+  sleep:      { emoji: '😴', label: 'Asleep',     color: '#8892b0' },
+  paralysis:  { emoji: '⚡', label: 'Paralyzed',  color: '#f8d030' },
+  freeze:     { emoji: '❄️',  label: 'Frozen',     color: '#98d8d8' },
+};
+
+// Types that are immune to certain statuses
+const STATUS_IMMUNITY = {
+  burn:      ['fire'],
+  poison:    ['poison', 'steel'],
+  freeze:    ['ice', 'fire'],
+  paralysis: ['electric'],
+  sleep:     [],
+};
+
+/* ── PokeAPI ailment name → our status key ── */
+const AILMENT_MAP = {
+  'burn':         'burn',
+  'poison':       'poison',
+  'paralysis':    'paralysis',
+  'sleep':        'sleep',
+  'freeze':       'freeze',
+  'badly-poisoned': 'poison',
+};
+
+/* ── Pure status moves (no damage, guaranteed effect) ── */
+const STATUS_MOVES = {
+  // Sleep
+  'spore':          { status: 'sleep',     accuracy: 1.00 },
+  'sleep-powder':   { status: 'sleep',     accuracy: 0.75 },
+  'hypnosis':       { status: 'sleep',     accuracy: 0.60 },
+  'sing':           { status: 'sleep',     accuracy: 0.55 },
+  'lovely-kiss':    { status: 'sleep',     accuracy: 0.75 },
+  'grass-whistle':  { status: 'sleep',     accuracy: 0.55 },
+  'yawn':           { status: 'sleep',     accuracy: 1.00 },
+  // Poison
+  'poison-powder':  { status: 'poison',    accuracy: 0.75 },
+  'toxic':          { status: 'poison',    accuracy: 0.90 },
+  'poison-gas':     { status: 'poison',    accuracy: 0.90 },
+  // Paralysis
+  'stun-spore':     { status: 'paralysis', accuracy: 0.75 },
+  'thunder-wave':   { status: 'paralysis', accuracy: 0.90 },
+  'glare':          { status: 'paralysis', accuracy: 0.90 },
+  // Burn
+  'will-o-wisp':    { status: 'burn',      accuracy: 0.85 },
+  // Freeze (no pure freeze moves in mainline games, but adding for fun)
+};
+
 const game = {
   players: { 1: null, 2: null },
   busy: false,
@@ -40,11 +96,10 @@ const game = {
 
 let allPokemon = [];
 
-/* ─── Modal state ─── */
 const modal = {
   player: null,
-  allMoves: [],       // full learnset [{name, type, power, damageClass}]
-  selected: [],       // array of move names (max 4)
+  allMoves: [],
+  selected: [],
   filter: ''
 };
 
@@ -63,7 +118,7 @@ async function fetchPokemonList() {
 }
 
 /* ════════════════════════════════
-   LOAD POKEMON (shows picker after)
+   LOAD POKEMON
 ════════════════════════════════ */
 async function loadPokemon(player, name) {
   try {
@@ -84,13 +139,12 @@ async function loadPokemon(player, name) {
       speed:   data.stats[5].base_stat,
       types:   data.types.map(t => t.type.name),
       sprite:  data.sprites.front_default,
-      moves:   []   // filled after picker
+      moves:   [],
+      status:  null,       // current status effect
+      sleepTurns: 0,       // turns left asleep
     };
 
-    // Show sprite / name / types / stats immediately
     showPokemonUI(player, data);
-
-    // Open move picker
     await openMovePicker(player, data);
 
   } catch(e) {
@@ -98,7 +152,7 @@ async function loadPokemon(player, name) {
   }
 }
 
-/* ── Show Pokémon in card (without moves yet) ── */
+/* ── Show Pokémon in card ── */
 function showPokemonUI(player, data) {
   const placeholder = document.getElementById(`p${player}-placeholder`);
   const sprite      = document.getElementById(`p${player}-img`);
@@ -119,7 +173,6 @@ function showPokemonUI(player, data) {
   document.getElementById(`p${player}-def`).textContent = data.stats[2].base_stat;
   document.getElementById(`p${player}-spd`).textContent = data.stats[5].base_stat;
   document.getElementById(`p${player}-stats`).style.display = "flex";
-
   document.getElementById(`p${player}-hp-section`).style.display = "block";
   updateHP(player);
 }
@@ -133,26 +186,21 @@ async function openMovePicker(player, pokeData) {
   modal.filter   = '';
   modal.allMoves = [];
 
-  document.getElementById("modal-sprite").src   = pokeData.sprites.front_default;
+  document.getElementById("modal-sprite").src = pokeData.sprites.front_default;
   document.getElementById("modal-title").textContent = pokeData.name;
   document.getElementById("modal-search").value = '';
   document.getElementById("btn-confirm").disabled = true;
 
   renderSelectedPreview();
   document.getElementById("move-list").innerHTML =
-    `<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--muted);font-size:13px">
-      ⏳ Loading moves…
-    </div>`;
+    `<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--muted);font-size:13px">⏳ Loading moves…</div>`;
 
-  // Open modal
   document.getElementById("move-modal").classList.add("open");
 
-  // Fetch move details for all learnable moves (batch, cached)
   const learnset = pokeData.moves.map(m => m.move.name);
-
-  // Fetch in parallel batches of 10
-  const results = [];
+  const results  = [];
   const batchSize = 15;
+
   for (let i = 0; i < learnset.length; i += batchSize) {
     const batch = learnset.slice(i, i + batchSize);
     const fetched = await Promise.all(batch.map(async name => {
@@ -160,6 +208,11 @@ async function openMovePicker(player, pokeData) {
       try {
         const r = await fetch(`https://pokeapi.co/api/v2/move/${name}`);
         const d = await r.json();
+        // Extract ailment info from API meta
+        const ailmentName = d.meta?.ailment?.name;
+        const ailmentChance = d.meta?.ailment_chance || 0;
+        d._ailment = AILMENT_MAP[ailmentName] || null;
+        d._ailmentChance = ailmentChance / 100; // API gives 0-100, we use 0-1
         game.moveCache[name] = d;
         return d;
       } catch(_) {
@@ -169,20 +222,25 @@ async function openMovePicker(player, pokeData) {
     results.push(...fetched);
   }
 
-  // Only keep damaging moves (power > 0) + sort by type then name
   modal.allMoves = results
-    .filter(m => m.power && m.power > 0)
-    .sort((a, b) => a.type.name.localeCompare(b.type.name) || a.name.localeCompare(b.name));
+    .filter(m => (m.power && m.power > 0) || STATUS_MOVES[m.name])
+    .sort((a, b) => {
+      // Status moves go to the bottom, sorted among themselves
+      const aStatus = !!STATUS_MOVES[a.name];
+      const bStatus = !!STATUS_MOVES[b.name];
+      if (aStatus !== bStatus) return aStatus ? 1 : -1;
+      return a.type.name.localeCompare(b.type.name) || a.name.localeCompare(b.name);
+    });
 
   renderMoveList();
 }
 
-/* ── Render move list inside modal ── */
+/* ── Render move list ── */
 function renderMoveList() {
-  const list    = document.getElementById("move-list");
-  const filter  = modal.filter.toLowerCase();
-  const moves   = modal.allMoves.filter(m => !filter || m.name.includes(filter));
-  const isFull  = modal.selected.length >= 4;
+  const list   = document.getElementById("move-list");
+  const filter = modal.filter.toLowerCase();
+  const moves  = modal.allMoves.filter(m => !filter || m.name.includes(filter));
+  const isFull = modal.selected.length >= 4;
 
   if (!moves.length) {
     list.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--muted)">No moves found.</div>`;
@@ -191,12 +249,31 @@ function renderMoveList() {
 
   list.innerHTML = moves.map(m => {
     const isSelected = modal.selected.includes(m.name);
-    const cls = isSelected ? 'move-option selected' : isFull ? 'move-option full' : 'move-option';
+    const cls   = isSelected ? 'move-option selected' : isFull ? 'move-option full' : 'move-option';
     const color = TYPE_COLORS[m.type.name] || '#aaa';
     const dmgClass = m.damage_class?.name || 'physical';
+    // Show status badge if this move has a side-effect ailment (from API)
+    const sideAilment = !STATUS_MOVES[m.name] && m._ailment && m._ailmentChance > 0;
+    const statusBadge = sideAilment
+      ? `<span style="margin-left:4px" title="${m._ailmentChance*100}% ${m._ailment}">${STATUS[m._ailment]?.emoji || ''}</span>`
+      : '';
+
+    const isStatusMove = !!STATUS_MOVES[m.name];
+    if (isStatusMove) {
+      const sm = STATUS_MOVES[m.name];
+      const si = STATUS[sm.status];
+      return `<div class="${cls} status-move-option" data-move="${m.name}">
+        <div class="mo-name">${m.name.replace(/-/g,' ')} ${si.emoji}</div>
+        <div class="mo-meta">
+          <span class="mo-type-pip" style="background:${color}"></span>
+          <span style="color:${color}">${m.type.name}</span>
+          <span style="color:${si.color}">· ${si.label} (${Math.round(sm.accuracy*100)}% acc)</span>
+        </div>
+      </div>`;
+    }
 
     return `<div class="${cls}" data-move="${m.name}">
-      <div class="mo-name">${m.name.replace(/-/g,' ')}</div>
+      <div class="mo-name">${m.name.replace(/-/g,' ')}${statusBadge}</div>
       <div class="mo-meta">
         <span class="mo-type-pip" style="background:${color}"></span>
         <span style="color:${color}">${m.type.name}</span>
@@ -206,11 +283,10 @@ function renderMoveList() {
     </div>`;
   }).join('');
 
-  // Click handlers
   list.querySelectorAll('.move-option').forEach(el => {
     el.addEventListener('click', () => {
       const name = el.dataset.move;
-      if (modal.selected.includes(name)) return; // already selected (remove via tag)
+      if (modal.selected.includes(name)) return;
       if (modal.selected.length >= 4) return;
       modal.selected.push(name);
       renderSelectedPreview();
@@ -220,7 +296,7 @@ function renderMoveList() {
   });
 }
 
-/* ── Selected moves preview tags ── */
+/* ── Selected moves preview ── */
 function renderSelectedPreview() {
   const el = document.getElementById("selected-preview");
   const remaining = 4 - modal.selected.length;
@@ -233,7 +309,6 @@ function renderSelectedPreview() {
   ).join('');
 
   const slots = Array(remaining).fill('<div class="empty-slot"></div>').join('');
-
   el.innerHTML = tags + `<div class="empty-slots">${slots}</div>`;
 
   el.querySelectorAll('.remove-tag').forEach(btn => {
@@ -246,44 +321,35 @@ function renderSelectedPreview() {
   });
 }
 
-/* ── Random 4 ── */
 document.getElementById("btn-random").addEventListener("click", () => {
   const pool = modal.allMoves.filter(m => !modal.selected.includes(m.name));
-  const shuffled = pool.sort(() => Math.random() - 0.5);
-  modal.selected = shuffled.slice(0, 4).map(m => m.name);
+  modal.selected = pool.sort(() => Math.random() - 0.5).slice(0, 4).map(m => m.name);
   renderSelectedPreview();
   renderMoveList();
   document.getElementById("btn-confirm").disabled = false;
 });
 
-/* ── Filter ── */
 document.getElementById("modal-search").addEventListener("input", e => {
   modal.filter = e.target.value.trim();
   renderMoveList();
 });
 
-/* ── Confirm ── */
 document.getElementById("btn-confirm").addEventListener("click", () => {
   if (modal.selected.length === 0) return;
-
   const player = modal.player;
-  // Pad to 4 if fewer selected (shouldn't happen with UI, but safe)
   game.players[player].moves = modal.selected.map(name => ({ move: { name } }));
-
   document.getElementById("move-modal").classList.remove("open");
-
   renderMoveBtns(player);
   log(`<b style="text-transform:capitalize">${game.players[player].name}</b> ready with ${modal.selected.length} moves!`, "log-info");
   checkReadyState();
 });
 
 /* ════════════════════════════════
-   RENDER MOVE BUTTONS (battle card)
+   RENDER MOVE BUTTONS
 ════════════════════════════════ */
 function renderMoveBtns(player) {
   const container = document.getElementById(`p${player}-moves`);
   container.innerHTML = "";
-
   const p = game.players[player];
   if (!p || !p.moves.length) return;
 
@@ -291,12 +357,23 @@ function renderMoveBtns(player) {
     const cached = game.moveCache[m.move.name];
     const btn    = document.createElement("button");
     btn.className = "move-btn";
-    btn.disabled  = true; // enabled on battle start
+    btn.disabled  = true;
 
-    const power = cached?.power || "—";
-    const type  = cached?.type?.name || "normal";
+    const power  = cached?.power || "—";
+    const type   = cached?.type?.name || "normal";
+    const isStatusMove = !!STATUS_MOVES[m.move.name];
+    const cached2 = game.moveCache[m.move.name];
+    const sideEmoji = (!isStatusMove && cached2?._ailment && cached2?._ailmentChance > 0)
+      ? ` ${STATUS[cached2._ailment]?.emoji || ''}` : '';
 
-    btn.innerHTML = `${m.move.name.replace(/-/g," ")}<span class="move-sub">${type} · PWR ${power}</span>`;
+    if (isStatusMove) {
+      const sm = STATUS_MOVES[m.move.name];
+      const si = STATUS[sm.status];
+      btn.innerHTML = `${m.move.name.replace(/-/g," ")} ${si.emoji}<span class="move-sub">${type} · ${si.label} · ${Math.round(sm.accuracy*100)}% acc</span>`;
+      btn.style.borderColor = si.color + '55';
+    } else {
+      btn.innerHTML = `${m.move.name.replace(/-/g," ")}${sideEmoji}<span class="move-sub">${type} · PWR ${power}</span>`;
+    }
 
     if (player === 1) {
       btn.onclick = () => {
@@ -346,19 +423,13 @@ function checkReadyState() {
   const p1ready = game.players[1]?.moves?.length > 0;
   const p2ready = game.players[2]?.moves?.length > 0;
   const ready   = p1ready && p2ready;
-
   document.getElementById("start-btn").disabled = !ready;
 
   const banner = document.getElementById("status-banner");
-  if (!p1ready && !p2ready) {
-    banner.textContent = "Choose both Pokémon to start!";
-  } else if (!p1ready) {
-    banner.textContent = "Waiting for Player 1 to pick moves…";
-  } else if (!p2ready) {
-    banner.textContent = "Waiting for Player 2 to pick moves…";
-  } else {
-    banner.textContent = "Both Pokémon ready — press START BATTLE!";
-  }
+  if (!p1ready && !p2ready)     banner.textContent = "Choose both Pokémon to start!";
+  else if (!p1ready)            banner.textContent = "Waiting for Player 1 to pick moves…";
+  else if (!p2ready)            banner.textContent = "Waiting for Player 2 to pick moves…";
+  else                          banner.textContent = "Both Pokémon ready — press START BATTLE!";
   banner.className = "status-banner visible waiting";
 }
 
@@ -372,8 +443,11 @@ function startBattle() {
   game.busy    = false;
 
   for (const p of [1, 2]) {
-    game.players[p].currentHp = game.players[p].hp;
+    game.players[p].currentHp  = game.players[p].hp;
+    game.players[p].status     = null;
+    game.players[p].sleepTurns = 0;
     updateHP(p);
+    updateStatusBadge(p);
   }
 
   document.querySelectorAll("#p1-moves .move-btn").forEach(b => b.disabled = false);
@@ -397,22 +471,180 @@ async function takeTurn(move1, move2) {
   game.busy = true;
   document.querySelectorAll("#p1-moves .move-btn").forEach(b => b.disabled = true);
 
-  const p1   = game.players[1];
-  const p2   = game.players[2];
-  const first  = p1.speed >= p2.speed ? 1 : 2;
+  const p1     = game.players[1];
+  const p2     = game.players[2];
+  // Paralysis halves speed for ordering purposes
+  const spd1   = p1.status === 'paralysis' ? Math.floor(p1.speed / 2) : p1.speed;
+  const spd2   = p2.status === 'paralysis' ? Math.floor(p2.speed / 2) : p2.speed;
+  const first  = spd1 >= spd2 ? 1 : 2;
   const second = first === 1 ? 2 : 1;
   const moveOf = { 1: move1, 2: move2 };
 
+  // ── First attacker ──
   await delay(400);
-  await executeMove(first, second, moveOf[first]);
+  const firstSkipped = await applyPreTurnStatus(first);
+  if (!firstSkipped) {
+    await executeMove(first, second, moveOf[first]);
+  }
   if (game.players[second].currentHp <= 0) { endGame(first); return; }
 
-  await delay(600);
-  await executeMove(second, first, moveOf[second]);
+  // ── Second attacker ──
+  await delay(500);
+  const secondSkipped = await applyPreTurnStatus(second);
+  if (!secondSkipped) {
+    await executeMove(second, first, moveOf[second]);
+  }
   if (game.players[first].currentHp <= 0) { endGame(second); return; }
+
+  // ── End-of-turn status damage (burn & poison) ──
+  await delay(400);
+  for (const p of [first, second]) {
+    const dead = await applyEndOfTurnStatus(p);
+    if (dead) {
+      endGame(p === 1 ? 2 : 1);
+      return;
+    }
+  }
 
   game.busy = false;
   document.querySelectorAll("#p1-moves .move-btn").forEach(b => b.disabled = false);
+}
+
+/* ════════════════════════════════
+   STATUS LOGIC — PRE-TURN
+   Returns true if the Pokémon's turn is skipped
+════════════════════════════════ */
+async function applyPreTurnStatus(player) {
+  const p = game.players[player];
+  if (!p.status) return false;
+
+  if (p.status === 'sleep') {
+    if (p.sleepTurns > 0) {
+      p.sleepTurns--;
+      log(`${STATUS.sleep.emoji} ${cap(p.name)} is fast asleep!`, "log-status");
+      await delay(300);
+      return true; // skip turn
+    } else {
+      // Wake up
+      p.status = null;
+      updateStatusBadge(player);
+      log(`${cap(p.name)} woke up!`, "log-status-cure");
+      return false;
+    }
+  }
+
+  if (p.status === 'freeze') {
+    // 20% chance to thaw each turn
+    if (Math.random() < 0.20) {
+      p.status = null;
+      updateStatusBadge(player);
+      log(`${STATUS.freeze.emoji} ${cap(p.name)} thawed out!`, "log-status-cure");
+      return false;
+    } else {
+      log(`${STATUS.freeze.emoji} ${cap(p.name)} is frozen solid!`, "log-status");
+      await delay(300);
+      return true;
+    }
+  }
+
+  if (p.status === 'paralysis') {
+    // 25% chance to be fully paralyzed and lose turn
+    if (Math.random() < 0.25) {
+      log(`${STATUS.paralysis.emoji} ${cap(p.name)} is fully paralyzed!`, "log-status");
+      await delay(300);
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/* ════════════════════════════════
+   STATUS LOGIC — END OF TURN
+   Returns true if the Pokémon fainted from status damage
+════════════════════════════════ */
+async function applyEndOfTurnStatus(player) {
+  const p = game.players[player];
+  if (!p.status) return false;
+
+  if (p.status === 'burn') {
+    const dmg = Math.max(1, Math.floor(p.hp / 16));
+    p.currentHp = Math.max(0, p.currentHp - dmg);
+    updateHP(player);
+    log(`${STATUS.burn.emoji} ${cap(p.name)} is hurt by its burn! (−${dmg})`, "log-status");
+    await delay(300);
+    if (p.currentHp <= 0) return true;
+  }
+
+  if (p.status === 'poison') {
+    const dmg = Math.max(1, Math.floor(p.hp / 8));
+    p.currentHp = Math.max(0, p.currentHp - dmg);
+    updateHP(player);
+    log(`${STATUS.poison.emoji} ${cap(p.name)} is hurt by poison! (−${dmg})`, "log-status");
+    await delay(300);
+    if (p.currentHp <= 0) return true;
+  }
+
+  return false;
+}
+
+/* ════════════════════════════════
+   INFLICT STATUS
+════════════════════════════════ */
+function tryInflictStatus(attacker, defender, moveName) {
+  const p    = game.players[defender];
+  const move = game.moveCache[moveName];
+
+  // Can't inflict if already has a status
+  if (p.status) return;
+
+  // Use API ailment data — only moves that actually have a side effect
+  if (!move?._ailment || move._ailmentChance <= 0) return;
+
+  const status = move._ailment;
+  const chance = move._ailmentChance;
+
+  // Check immunity (type-based)
+  const immune = STATUS_IMMUNITY[status] || [];
+  if (p.types.some(t => immune.includes(t))) return;
+
+  // Roll the dice using the actual API chance
+  if (Math.random() > chance) return;
+
+  // Apply!
+  p.status = status;
+  if (status === 'sleep') {
+    p.sleepTurns = Math.floor(Math.random() * 3) + 1;
+  }
+
+  updateStatusBadge(defender);
+  const info = STATUS[status];
+  log(`${info.emoji} ${cap(p.name)} is now ${info.label.toLowerCase()}!`, "log-status");
+}
+
+/* ════════════════════════════════
+   UPDATE STATUS BADGE IN UI
+════════════════════════════════ */
+function updateStatusBadge(player) {
+  // Remove existing badge
+  const existing = document.getElementById(`p${player}-status-badge`);
+  if (existing) existing.remove();
+
+  const p = game.players[player];
+  if (!p || !p.status) return;
+
+  const info  = STATUS[p.status];
+  const badge = document.createElement("div");
+  badge.id = `p${player}-status-badge`;
+  badge.className = "status-badge";
+  badge.style.background = info.color + '33';
+  badge.style.border = `1px solid ${info.color}`;
+  badge.style.color  = info.color;
+  badge.textContent  = `${info.emoji} ${info.label}`;
+
+  // Insert after the pokemon name
+  const pname = document.getElementById(`p${player}-pname`);
+  pname.insertAdjacentElement('afterend', badge);
 }
 
 /* ════════════════════════════════
@@ -431,13 +663,48 @@ async function executeMove(attacker, defender, moveName) {
   const move = game.moveCache[moveName];
   const pA   = game.players[attacker];
   const pD   = game.players[defender];
+  const moveType = move.type.name;
 
+  log(`${cap(pA.name)} used <b>${moveName.replace(/-/g," ")}</b>!`, "log-info");
+
+  // ── Pure status move (no damage) ──
+  const sm = STATUS_MOVES[moveName];
+  if (sm) {
+    const si = STATUS[sm.status];
+    // Miss check
+    if (Math.random() > sm.accuracy) {
+      log(`${cap(pA.name)}'s attack missed!`, "log-resist");
+      return;
+    }
+    // Already has a status?
+    if (pD.status) {
+      log(`${cap(pD.name)} is already affected by a status!`, "log-resist");
+      return;
+    }
+    // Immunity check
+    const immune = STATUS_IMMUNITY[sm.status] || [];
+    if (pD.types.some(t => immune.includes(t))) {
+      log(`${cap(pD.name)} is immune to ${sm.status}!`, "log-resist");
+      return;
+    }
+    // Apply
+    pD.status = sm.status;
+    if (sm.status === 'sleep') pD.sleepTurns = Math.floor(Math.random() * 3) + 1;
+    updateStatusBadge(defender);
+    log(`${si.emoji} ${cap(pD.name)} is now ${si.label.toLowerCase()}!`, "log-status");
+    return;
+  }
+
+  // ── Damaging move ──
   const power     = move.power || 40;
-  const moveType  = move.type.name;
   const isSpecial = move.damage_class?.name === "special";
-  const atkStat   = isSpecial ? pA.spAtk  : pA.attack;
-  const defStat   = isSpecial ? pD.spDef  : pD.defense;
-  const mult      = getTypeMultiplier(moveType, pD.types);
+
+  // Burn halves physical attack
+  let atkStat = isSpecial ? pA.spAtk : pA.attack;
+  if (pA.status === 'burn' && !isSpecial) atkStat = Math.floor(atkStat / 2);
+
+  const defStat = isSpecial ? pD.spDef  : pD.defense;
+  const mult    = getTypeMultiplier(moveType, pD.types);
 
   const damage = Math.max(1, Math.floor(
     (((2 * 50 / 5 + 2) * power * atkStat / defStat) / 50 + 2) * mult
@@ -446,6 +713,7 @@ async function executeMove(attacker, defender, moveName) {
   pD.currentHp = Math.max(0, pD.currentHp - damage);
   updateHP(defender);
 
+  // Shake
   const card = document.getElementById(`card${defender}`);
   card.classList.remove("shake");
   void card.offsetWidth;
@@ -453,12 +721,16 @@ async function executeMove(attacker, defender, moveName) {
   setTimeout(() => card.classList.remove("shake"), 500);
 
   let cls = "log-damage", extra = "";
-  if (mult > 1)            { extra = " 🔥 <b>Super effective!</b>"; cls = "log-super"; }
-  else if (mult === 0)     { extra = " 💨 No effect!"; cls = "log-resist"; }
-  else if (mult < 1)       { extra = " 🧊 Not very effective…"; cls = "log-resist"; }
+  if (mult > 1)        { extra = " 🔥 <b>Super effective!</b>"; cls = "log-super"; }
+  else if (mult === 0) { extra = " 💨 No effect!"; cls = "log-resist"; }
+  else if (mult < 1)   { extra = " 🧊 Not very effective…"; cls = "log-resist"; }
 
-  log(`${cap(pA.name)} used <b>${moveName.replace(/-/g," ")}</b>!`, "log-info");
   log(`→ ${damage} damage${extra}`, cls);
+
+  // Try to inflict status as side effect
+  if (pD.currentHp > 0) {
+    tryInflictStatus(attacker, defender, moveName);
+  }
 }
 
 /* ════════════════════════════════
@@ -530,6 +802,8 @@ document.getElementById("reset-btn").addEventListener("click", () => {
     document.getElementById(`p${p}-hp-section`).style.display = "none";
     document.getElementById(`p${p}-moves`).innerHTML      = "";
     document.getElementById(`p${p}-name`).value           = "";
+    const badge = document.getElementById(`p${p}-status-badge`);
+    if (badge) badge.remove();
   }
 
   document.getElementById("start-btn").disabled = true;
